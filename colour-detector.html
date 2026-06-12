@@ -1,0 +1,489 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Colour Detector</title>
+<style>
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+  :root {
+    --bg: #0d0d0d;
+    --surface: #1a1a1a;
+    --surface2: #242424;
+    --border: rgba(255,255,255,0.08);
+    --text: #f0f0f0;
+    --muted: #888;
+    --mono: 'Courier New', monospace;
+  }
+
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+    min-height: 100vh;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    padding: 24px 16px 40px;
+  }
+
+  header {
+    text-align: center;
+    margin-bottom: 28px;
+  }
+
+  header h1 {
+    font-size: clamp(22px, 5vw, 32px);
+    font-weight: 300;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    color: #fff;
+  }
+
+  header p {
+    font-size: 13px;
+    color: var(--muted);
+    margin-top: 6px;
+    letter-spacing: 0.04em;
+  }
+
+  #app { width: 100%; max-width: 520px; }
+
+  /* --- video --- */
+  #video-wrap {
+    position: relative;
+    width: 100%;
+    aspect-ratio: 4 / 3;
+    background: #000;
+    border-radius: 16px;
+    overflow: hidden;
+    border: 1px solid var(--border);
+    display: none;
+  }
+
+  #video { width: 100%; height: 100%; object-fit: cover; display: block; }
+
+  /* crosshair */
+  #crosshair {
+    position: absolute;
+    top: 50%; left: 50%;
+    transform: translate(-50%, -50%);
+    width: 60px; height: 60px;
+    pointer-events: none;
+  }
+  .ch-h, .ch-v {
+    position: absolute;
+    background: rgba(255,255,255,0.85);
+  }
+  .ch-h { width: 100%; height: 1px; top: 50%; transform: translateY(-50%); }
+  .ch-v { height: 100%; width: 1px; left: 50%; transform: translateX(-50%); }
+  .ch-ring {
+    position: absolute;
+    top: 50%; left: 50%; transform: translate(-50%,-50%);
+    width: 22px; height: 22px;
+    border: 1.5px solid rgba(255,255,255,0.9);
+    border-radius: 50%;
+  }
+
+  /* live pixel preview */
+  #pixel-dot {
+    position: absolute;
+    top: 12px; right: 12px;
+    width: 32px; height: 32px;
+    border-radius: 50%;
+    border: 2px solid rgba(255,255,255,0.3);
+    background: #888;
+  }
+
+  /* --- colour card --- */
+  #color-card {
+    margin-top: 14px;
+    background: var(--surface);
+    border-radius: 16px;
+    border: 1px solid var(--border);
+    overflow: hidden;
+    display: none;
+  }
+
+  #color-banner {
+    height: 80px;
+    background: #888;
+    transition: background 0.15s ease;
+  }
+
+  #color-body {
+    padding: 18px 20px 20px;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+  }
+
+  #color-name {
+    font-size: 28px;
+    font-weight: 300;
+    letter-spacing: 0.06em;
+    color: #fff;
+    line-height: 1.1;
+  }
+
+  .meta-row {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 8px;
+  }
+
+  .meta-box {
+    background: var(--surface2);
+    border-radius: 10px;
+    padding: 10px 12px;
+    border: 1px solid var(--border);
+  }
+
+  .meta-label {
+    font-size: 10px;
+    text-transform: uppercase;
+    letter-spacing: 0.1em;
+    color: var(--muted);
+    margin-bottom: 4px;
+  }
+
+  .meta-val {
+    font-family: var(--mono);
+    font-size: 13px;
+    color: var(--text);
+    word-break: break-all;
+  }
+
+  #match-bar {
+    background: var(--surface2);
+    border-radius: 10px;
+    padding: 10px 14px;
+    border: 1px solid var(--border);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+  }
+
+  #match-text { font-size: 12px; color: var(--muted); }
+  #match-pct {
+    font-family: var(--mono);
+    font-size: 13px;
+    color: #fff;
+  }
+
+  .bar-track {
+    width: 100%;
+    height: 4px;
+    background: rgba(255,255,255,0.1);
+    border-radius: 2px;
+    margin-top: 8px;
+    overflow: hidden;
+  }
+
+  .bar-fill {
+    height: 100%;
+    border-radius: 2px;
+    background: #fff;
+    width: 0%;
+    transition: width 0.2s ease, background 0.2s ease;
+  }
+
+  /* --- start screen --- */
+  #start-screen {
+    text-align: center;
+    padding: 40px 20px;
+    background: var(--surface);
+    border-radius: 16px;
+    border: 1px solid var(--border);
+  }
+
+  .camera-icon {
+    width: 64px; height: 64px;
+    border-radius: 50%;
+    background: var(--surface2);
+    border: 1px solid var(--border);
+    display: flex; align-items: center; justify-content: center;
+    margin: 0 auto 20px;
+    font-size: 28px;
+  }
+
+  #start-screen h2 { font-size: 18px; font-weight: 400; margin-bottom: 8px; }
+  #start-screen p { font-size: 13px; color: var(--muted); line-height: 1.6; margin-bottom: 24px; }
+
+  /* --- buttons --- */
+  .btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    padding: 12px 28px;
+    border-radius: 40px;
+    font-size: 14px;
+    font-weight: 500;
+    letter-spacing: 0.04em;
+    border: 1px solid rgba(255,255,255,0.2);
+    background: rgba(255,255,255,0.06);
+    color: #fff;
+    cursor: pointer;
+    transition: background 0.15s, transform 0.1s;
+    text-transform: uppercase;
+    font-family: inherit;
+  }
+  .btn:hover { background: rgba(255,255,255,0.12); }
+  .btn:active { transform: scale(0.97); }
+  .btn.primary { background: #fff; color: #000; border-color: #fff; }
+  .btn.primary:hover { background: #e0e0e0; }
+  .btn.danger { border-color: rgba(255,80,80,0.4); color: #ff6060; }
+  .btn.danger:hover { background: rgba(255,80,80,0.1); }
+
+  #controls { margin-top: 14px; display: none; justify-content: space-between; gap: 10px; }
+
+  #status-msg {
+    margin-top: 12px;
+    font-size: 12px;
+    color: #ff6060;
+    text-align: center;
+    min-height: 18px;
+  }
+
+  #color-count {
+    text-align: center;
+    font-size: 11px;
+    color: var(--muted);
+    margin-top: 20px;
+    letter-spacing: 0.05em;
+  }
+
+  canvas { display: none; }
+
+  @media (max-width: 400px) {
+    .meta-row { grid-template-columns: repeat(2, 1fr); }
+  }
+</style>
+</head>
+<body>
+
+<header>
+  <h1>Colour Detector</h1>
+  <p>Point your camera — identify any colour instantly</p>
+</header>
+
+<div id="app">
+
+  <div id="start-screen">
+    <div class="camera-icon">📷</div>
+    <h2>Real-time colour detection</h2>
+    <p>Aim the crosshair at any surface.<br>The detector matches it against 180+ named colours.</p>
+    <button class="btn primary" onclick="startCamera()">Start camera</button>
+  </div>
+
+  <div id="video-wrap">
+    <video id="video" autoplay playsinline muted></video>
+    <div id="crosshair">
+      <div class="ch-h"></div>
+      <div class="ch-v"></div>
+      <div class="ch-ring"></div>
+    </div>
+    <div id="pixel-dot"></div>
+  </div>
+
+  <div id="color-card">
+    <div id="color-banner"></div>
+    <div id="color-body">
+      <div id="color-name">—</div>
+      <div class="meta-row">
+        <div class="meta-box"><div class="meta-label">HEX</div><div class="meta-val" id="hex-val">—</div></div>
+        <div class="meta-box"><div class="meta-label">RGB</div><div class="meta-val" id="rgb-val">—</div></div>
+        <div class="meta-box"><div class="meta-label">HSL</div><div class="meta-val" id="hsl-val">—</div></div>
+      </div>
+      <div id="match-bar">
+        <div>
+          <div id="match-text">Match accuracy</div>
+          <div class="bar-track"><div class="bar-fill" id="bar-fill"></div></div>
+        </div>
+        <div id="match-pct">—</div>
+      </div>
+    </div>
+  </div>
+
+  <div id="controls">
+    <button class="btn" onclick="toggleFreeze()" id="freeze-btn">⏸ Freeze</button>
+    <button class="btn danger" onclick="stopCamera()">✕ Stop</button>
+  </div>
+
+  <div id="status-msg"></div>
+  <div id="color-count">180+ named colours loaded</div>
+</div>
+
+<canvas id="canvas"></canvas>
+
+<script>
+const COLORS = [
+  ["Alice Blue","#F0F8FF"],["Antique White","#FAEBD7"],["Aqua","#00FFFF"],["Aquamarine","#7FFFD4"],
+  ["Azure","#F0FFFF"],["Beige","#F5F5DC"],["Bisque","#FFE4C4"],["Black","#000000"],
+  ["Blanched Almond","#FFEBCD"],["Blue","#0000FF"],["Blue Violet","#8A2BE2"],["Brown","#A52A2A"],
+  ["Burly Wood","#DEB887"],["Cadet Blue","#5F9EA0"],["Chartreuse","#7FFF00"],["Chocolate","#D2691E"],
+  ["Coral","#FF7F50"],["Cornflower Blue","#6495ED"],["Cornsilk","#FFF8DC"],["Crimson","#DC143C"],
+  ["Cyan","#00FFFF"],["Dark Blue","#00008B"],["Dark Cyan","#008B8B"],["Dark Golden Rod","#B8860B"],
+  ["Dark Gray","#A9A9A9"],["Dark Green","#006400"],["Dark Khaki","#BDB76B"],["Dark Magenta","#8B008B"],
+  ["Dark Olive Green","#556B2F"],["Dark Orange","#FF8C00"],["Dark Orchid","#9932CC"],["Dark Red","#8B0000"],
+  ["Dark Salmon","#E9967A"],["Dark Sea Green","#8FBC8F"],["Dark Slate Blue","#483D8B"],["Dark Slate Gray","#2F4F4F"],
+  ["Dark Turquoise","#00CED1"],["Dark Violet","#9400D3"],["Deep Pink","#FF1493"],["Deep Sky Blue","#00BFFF"],
+  ["Dim Gray","#696969"],["Dodger Blue","#1E90FF"],["Fire Brick","#B22222"],["Floral White","#FFFAF0"],
+  ["Forest Green","#228B22"],["Fuchsia","#FF00FF"],["Gainsboro","#DCDCDC"],["Ghost White","#F8F8FF"],
+  ["Gold","#FFD700"],["Golden Rod","#DAA520"],["Gray","#808080"],["Green","#008000"],
+  ["Green Yellow","#ADFF2F"],["Honey Dew","#F0FFF0"],["Hot Pink","#FF69B4"],["Indian Red","#CD5C5C"],
+  ["Indigo","#4B0082"],["Ivory","#FFFFF0"],["Khaki","#F0E68C"],["Lavender","#E6E6FA"],
+  ["Lavender Blush","#FFF0F5"],["Lawn Green","#7CFC00"],["Lemon Chiffon","#FFFACD"],["Light Blue","#ADD8E6"],
+  ["Light Coral","#F08080"],["Light Cyan","#E0FFFF"],["Light Golden Rod Yellow","#FAFAD2"],["Light Gray","#D3D3D3"],
+  ["Light Green","#90EE90"],["Light Pink","#FFB6C1"],["Light Salmon","#FFA07A"],["Light Sea Green","#20B2AA"],
+  ["Light Sky Blue","#87CEFA"],["Light Slate Gray","#778899"],["Light Steel Blue","#B0C4DE"],["Light Yellow","#FFFFE0"],
+  ["Lime","#00FF00"],["Lime Green","#32CD32"],["Linen","#FAF0E6"],["Magenta","#FF00FF"],
+  ["Maroon","#800000"],["Medium Aqua Marine","#66CDAA"],["Medium Blue","#0000CD"],["Medium Orchid","#BA55D3"],
+  ["Medium Purple","#9370DB"],["Medium Sea Green","#3CB371"],["Medium Slate Blue","#7B68EE"],["Medium Spring Green","#00FA9A"],
+  ["Medium Turquoise","#48D1CC"],["Medium Violet Red","#C71585"],["Midnight Blue","#191970"],["Mint Cream","#F5FFFA"],
+  ["Misty Rose","#FFE4E1"],["Moccasin","#FFE4B5"],["Navajo White","#FFDEAD"],["Navy","#000080"],
+  ["Old Lace","#FDF5E6"],["Olive","#808000"],["Olive Drab","#6B8E23"],["Orange","#FFA500"],
+  ["Orange Red","#FF4500"],["Orchid","#DA70D6"],["Pale Golden Rod","#EEE8AA"],["Pale Green","#98FB98"],
+  ["Pale Turquoise","#AFEEEE"],["Pale Violet Red","#DB7093"],["Papaya Whip","#FFEFD5"],["Peach Puff","#FFDAB9"],
+  ["Peru","#CD853F"],["Pink","#FFC0CB"],["Plum","#DDA0DD"],["Powder Blue","#B0E0E6"],
+  ["Purple","#800080"],["Rebecca Purple","#663399"],["Red","#FF0000"],["Rosy Brown","#BC8F8F"],
+  ["Royal Blue","#4169E1"],["Saddle Brown","#8B4513"],["Salmon","#FA8072"],["Sandy Brown","#F4A460"],
+  ["Sea Green","#2E8B57"],["Sea Shell","#FFF5EE"],["Sienna","#A0522D"],["Silver","#C0C0C0"],
+  ["Sky Blue","#87CEEB"],["Slate Blue","#6A5ACD"],["Slate Gray","#708090"],["Snow","#FFFAFA"],
+  ["Spring Green","#00FF7F"],["Steel Blue","#4682B4"],["Tan","#D2B48C"],["Teal","#008080"],
+  ["Thistle","#D8BFD8"],["Tomato","#FF6347"],["Turquoise","#40E0D0"],["Violet","#EE82EE"],
+  ["Wheat","#F5DEB3"],["White","#FFFFFF"],["White Smoke","#F5F5F5"],["Yellow","#FFFF00"],
+  ["Yellow Green","#9ACD32"],
+  ["Amber","#FFBF00"],["Auburn","#A52A2A"],["Buff","#F0DC82"],["Burgundy","#800020"],
+  ["Carmine","#960018"],["Celadon","#ACE1AF"],["Cerulean","#007BA7"],["Charcoal","#36454F"],
+  ["Cobalt","#0047AB"],["Coffee","#6F4E37"],["Copper","#B87333"],["Cream","#FFFDD0"],
+  ["Ecru","#C2B280"],["Emerald","#50C878"],["Flax","#EEDC82"],["Jade","#00A86B"],
+  ["Jet","#343434"],["Lilac","#C8A2C8"],["Mint","#3EB489"],["Mulberry","#C54B8C"],
+  ["Mustard","#FFDB58"],["Ochre","#CC7722"],["Periwinkle","#CCCCFF"],["Pine","#01796F"],
+  ["Rose","#FF007F"],["Ruby","#9B111E"],["Rust","#B7410E"],["Saffron","#F4C430"],
+  ["Sage","#BCB88A"],["Sand","#C2B280"],["Sapphire","#0F52BA"],["Scarlet","#FF2400"],
+  ["Sepia","#704214"],["Taupe","#483C32"],["Terracotta","#E2725B"],["Umber","#635147"],
+  ["Vermilion","#E34234"],["Wisteria","#C9A0DC"],["Champagne","#FAD6A5"],["Cinnamon","#D2691E"],
+  ["Claret","#7F1734"],["Denim","#1560BD"],["Flint","#6E6259"],["Glacier","#80B3C4"],
+  ["Graphite","#474A51"],["Honeybee","#FFCC00"],["Iris","#5A4FCF"],["Juniper","#3A7D6C"],
+  ["Latte","#C8A97E"],["Mauve","#E0B0FF"],["Mocha","#967259"],["Moss","#8A9A5B"],
+  ["Nude","#E3BC9A"],["Obsidian","#1C1C1E"],["Paprika","#8D0226"],["Parchment","#F1E9D2"],
+  ["Peacock","#006E7F"],["Petal","#F5CDD0"],["Pewter","#8BA7A7"],["Pistachio","#93C572"],
+  ["Porcelain","#F2EFE4"],["Putty","#CDC3B3"],["Raven","#727472"],["Seafoam","#71EEB8"],
+  ["Slate","#708090"],["Smoke","#738276"],["Stone","#928E85"],["Storm","#4F6F8F"],
+  ["Straw","#E4D96F"],["Sunflower","#FFDA29"],["Topaz","#FFC87C"],["Tuscan","#FAD6A5"],
+  ["Twilight","#4A4580"],["Vanilla","#F3E5AB"],["Walnut","#773F1A"],["Wine","#722F37"]
+];
+
+function hexToRgb(hex) {
+  return [parseInt(hex.slice(1,3),16), parseInt(hex.slice(3,5),16), parseInt(hex.slice(5,7),16)];
+}
+
+const colorDb = COLORS.map(([name, hex]) => {
+  const [r,g,b] = hexToRgb(hex);
+  return { name, hex, r, g, b };
+});
+
+function rgbToHsl(r,g,b) {
+  r/=255; g/=255; b/=255;
+  const max=Math.max(r,g,b), min=Math.min(r,g,b);
+  let h,s,l=(max+min)/2;
+  if(max===min){ h=s=0; } else {
+    const d=max-min;
+    s=l>0.5 ? d/(2-max-min) : d/(max+min);
+    switch(max){
+      case r: h=((g-b)/d+(g<b?6:0))/6; break;
+      case g: h=((b-r)/d+2)/6; break;
+      case b: h=((r-g)/d+4)/6; break;
+    }
+  }
+  return [Math.round(h*360), Math.round(s*100), Math.round(l*100)];
+}
+
+function nearest(r,g,b) {
+  let best=null, bestDist=Infinity;
+  for(const c of colorDb) {
+    const d=(c.r-r)**2+(c.g-g)**2+(c.b-b)**2;
+    if(d<bestDist){ bestDist=d; best=c; }
+  }
+  return { ...best, dist: Math.round(Math.sqrt(bestDist)) };
+}
+
+function toHex(n){ return n.toString(16).padStart(2,'0').toUpperCase(); }
+
+let stream=null, rafId=null, frozen=false;
+const video = document.getElementById('video');
+const canvas = document.getElementById('canvas');
+const ctx = canvas.getContext('2d');
+
+async function startCamera() {
+  const status = document.getElementById('status-msg');
+  status.textContent = '';
+  try {
+    stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' }, audio: false });
+    video.srcObject = stream;
+    await video.play();
+    document.getElementById('start-screen').style.display = 'none';
+    document.getElementById('video-wrap').style.display = 'block';
+    document.getElementById('color-card').style.display = 'block';
+    document.getElementById('controls').style.display = 'flex';
+    detect();
+  } catch(e) {
+    status.textContent = 'Camera access denied. Please allow camera permission and try again.';
+  }
+}
+
+function stopCamera() {
+  if(rafId) cancelAnimationFrame(rafId);
+  if(stream) stream.getTracks().forEach(t=>t.stop());
+  video.srcObject = null; stream = null; frozen = false;
+  document.getElementById('video-wrap').style.display = 'none';
+  document.getElementById('color-card').style.display = 'none';
+  document.getElementById('controls').style.display = 'none';
+  document.getElementById('start-screen').style.display = 'block';
+  document.getElementById('freeze-btn').textContent = '⏸ Freeze';
+}
+
+function toggleFreeze() {
+  frozen = !frozen;
+  document.getElementById('freeze-btn').textContent = frozen ? '▶ Resume' : '⏸ Freeze';
+  if(!frozen) detect();
+}
+
+function detect() {
+  if(frozen) return;
+  if(!video.videoWidth){ rafId=requestAnimationFrame(detect); return; }
+  canvas.width = video.videoWidth;
+  canvas.height = video.videoHeight;
+  ctx.drawImage(video, 0, 0);
+  const cx = Math.floor(canvas.width/2), cy = Math.floor(canvas.height/2);
+  const size = 14;
+  let rS=0,gS=0,bS=0,count=0;
+  try {
+    const data = ctx.getImageData(cx-size, cy-size, size*2, size*2).data;
+    for(let i=0; i<data.length; i+=4){ rS+=data[i]; gS+=data[i+1]; bS+=data[i+2]; count++; }
+  } catch(e) { rafId=requestAnimationFrame(detect); return; }
+
+  const r=Math.round(rS/count), g=Math.round(gS/count), b=Math.round(bS/count);
+  const hex = `#${toHex(r)}${toHex(g)}${toHex(b)}`;
+  const match = nearest(r,g,b);
+  const [h,s,l] = rgbToHsl(r,g,b);
+  const maxDist = 441; // sqrt(255^2*3)
+  const pct = Math.round((1 - match.dist/maxDist)*100);
+
+  document.getElementById('color-banner').style.background = hex;
+  document.getElementById('pixel-dot').style.background = hex;
+  document.getElementById('color-name').textContent = match.name;
+  document.getElementById('hex-val').textContent = hex;
+  document.getElementById('rgb-val').textContent = `${r}, ${g}, ${b}`;
+  document.getElementById('hsl-val').textContent = `${h}° ${s}% ${l}%`;
+  document.getElementById('match-pct').textContent = `${pct}%`;
+  document.getElementById('bar-fill').style.width = pct+'%';
+  document.getElementById('bar-fill').style.background = hex;
+
+  rafId = requestAnimationFrame(()=>setTimeout(()=>requestAnimationFrame(detect), 120));
+}
+</script>
+</body>
+</html>
